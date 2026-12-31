@@ -166,9 +166,67 @@ class OnlineGameViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun findRandomMatch() {
+        if (_uiState.value.isBusy) return
+        if (!repository.isConfigured) {
+            _uiState.update {
+                it.copy(
+                    errorMessage = "Add app/google-services.json from Firebase Console and rebuild to enable online play."
+                )
+            }
+            return
+        }
+
+        val existingCode = activeRoomCode
+        val existingPlayerId = _uiState.value.localPlayerId
+        val wasSearching = _uiState.value.phase is OnlinePhase.Searching
+        val wasHost = lastObservedRoom?.isHost(existingPlayerId) ?: true
+        observeJob?.cancel()
+        observeJob = null
+        activeRoomCode = null
+        lastObservedRoom = null
+
+        _uiState.update { it.copy(isBusy = true, errorMessage = null, phase = OnlinePhase.Connecting) }
+        viewModelScope.launch {
+            if (existingCode != null && existingPlayerId.isNotEmpty()) {
+                if (wasSearching) {
+                    repository.cancelMatchmaking(existingCode, existingPlayerId)
+                } else {
+                    repository.leaveRoom(existingCode, existingPlayerId, wasHost)
+                }
+            }
+            runCatching {
+                val playerId = repository.ensureSignedIn()
+                val room = repository.findRandomMatch(playerId)
+                playerId to room
+            }.onSuccess { (playerId, room) ->
+                activeRoomCode = room.code
+                lastObservedRoom = room
+                val nextPhase = phaseForRoom(room)
+                _uiState.update {
+                    it.copy(
+                        localPlayerId = playerId,
+                        phase = nextPhase,
+                        isBusy = false
+                    )
+                }
+                startObservingRoom(room.code, playerId)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        phase = OnlinePhase.Lobby,
+                        isBusy = false,
+                        errorMessage = err.message ?: "Failed to find a random match."
+                    )
+                }
+            }
+        }
+    }
+
     fun leaveRoom() {
         val code = activeRoomCode
         val playerId = _uiState.value.localPlayerId
+        val wasSearching = _uiState.value.phase is OnlinePhase.Searching
         val isHost = lastObservedRoom?.isHost(playerId) ?: true
 
         observeJob?.cancel()
@@ -186,9 +244,19 @@ class OnlineGameViewModel(application: Application) : AndroidViewModel(applicati
 
         if (code != null && playerId.isNotEmpty()) {
             viewModelScope.launch {
-                repository.leaveRoom(code, playerId, isHost)
+                if (wasSearching) {
+                    repository.cancelMatchmaking(code, playerId)
+                } else {
+                    repository.leaveRoom(code, playerId, isHost)
+                }
             }
         }
+    }
+
+    private fun phaseForRoom(room: OnlineRoom): OnlinePhase = when {
+        room.status == RoomStatus.WAITING && room.isQuickMatch -> OnlinePhase.Searching(room.code)
+        room.status == RoomStatus.WAITING -> OnlinePhase.Waiting(room.code)
+        else -> OnlinePhase.Active(room)
     }
 
     private fun startObservingRoom(code: String, playerId: String) {
@@ -221,12 +289,7 @@ class OnlineGameViewModel(application: Application) : AndroidViewModel(applicati
                     lastObservedRoom = room
                     emitFeedbackEvents(previous, room, playerId)
 
-                    val phase = if (room.status == RoomStatus.WAITING) {
-                        OnlinePhase.Waiting(room.code)
-                    } else {
-                        OnlinePhase.Active(room)
-                    }
-                    _uiState.update { it.copy(phase = phase) }
+                    _uiState.update { it.copy(phase = phaseForRoom(room)) }
                 }
         }
     }

@@ -60,6 +60,7 @@ object OnlineRoomCodec {
         "lastMoveIndex" to (room.lastMoveIndex ?: -1),
         "rematchHost" to room.rematchHost,
         "rematchGuest" to room.rematchGuest,
+        "isQuickMatch" to room.isQuickMatch,
         "updatedAt" to room.updatedAt
     )
 
@@ -97,6 +98,7 @@ object OnlineRoomCodec {
             lastMoveIndex = if (lastMoveRaw in 0..8) lastMoveRaw else null,
             rematchHost = (raw["rematchHost"] as? Boolean) ?: false,
             rematchGuest = (raw["rematchGuest"] as? Boolean) ?: false,
+            isQuickMatch = (raw["isQuickMatch"] as? Boolean) ?: false,
             updatedAt = (raw["updatedAt"] as? Number)?.toLong() ?: 0L
         )
     }
@@ -203,3 +205,60 @@ object OnlineRoomCodec {
         }
     }
 }
+
+data class MatchmakingSlot(
+    val roomCode: String,
+    val hostId: String,
+    val createdAt: Long
+) {
+    fun toMap(): Map<String, Any> = mapOf(
+        "roomCode" to roomCode,
+        "hostId" to hostId,
+        "createdAt" to createdAt
+    )
+
+    companion object {
+        fun fromMap(raw: Map<*, *>?): MatchmakingSlot? {
+            if (raw == null) return null
+            val roomCode = (raw["roomCode"] as? String).orEmpty()
+            val hostId = (raw["hostId"] as? String).orEmpty()
+            val createdAt = (raw["createdAt"] as? Number)?.toLong() ?: 0L
+            if (roomCode.isEmpty() || hostId.isEmpty()) return null
+            return MatchmakingSlot(roomCode = roomCode, hostId = hostId, createdAt = createdAt)
+        }
+    }
+}
+
+sealed interface MatchmakingDecision {
+    /** Caller takes the waiting slot and waits for a random opponent to join [myRoomCode]. */
+    data class EnqueueSelf(val slot: MatchmakingSlot) : MatchmakingDecision
+
+    /** Caller clears the waiting slot and joins [targetRoomCode] immediately. */
+    data class PairWith(val targetRoomCode: String) : MatchmakingDecision
+}
+
+object MatchmakingQueue {
+    const val STALE_SLOT_TIMEOUT_MS = 2 * 60 * 1000L
+
+    fun decide(
+        currentSlot: MatchmakingSlot?,
+        localPlayerId: String,
+        myRoomCode: String,
+        nowMs: Long
+    ): MatchmakingDecision {
+        val isStale = currentSlot == null || (nowMs - currentSlot.createdAt) > STALE_SLOT_TIMEOUT_MS
+        val isSelf = currentSlot?.hostId == localPlayerId
+        return if (isStale || isSelf) {
+            MatchmakingDecision.EnqueueSelf(
+                MatchmakingSlot(
+                    roomCode = myRoomCode,
+                    hostId = localPlayerId,
+                    createdAt = nowMs
+                )
+            )
+        } else {
+            MatchmakingDecision.PairWith(targetRoomCode = currentSlot!!.roomCode)
+        }
+    }
+}
+

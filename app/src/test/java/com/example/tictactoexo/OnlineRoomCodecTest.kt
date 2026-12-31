@@ -113,4 +113,54 @@ class OnlineRoomCodecTest {
         assertFalse(bothAgreed.rematchHost)
         assertFalse(bothAgreed.rematchGuest)
     }
+
+    @Test
+    fun matchmakingQueueEnqueuesOrPairsAtomically() {
+        val now = 1_000_000L
+
+        // Empty queue -> enqueue self
+        val emptyDecision = com.example.tictactoexo.online.MatchmakingQueue.decide(
+            currentSlot = null,
+            localPlayerId = "p1",
+            myRoomCode = "AAAAA",
+            nowMs = now
+        )
+        assertTrue(emptyDecision is com.example.tictactoexo.online.MatchmakingDecision.EnqueueSelf)
+        assertEquals("AAAAA", (emptyDecision as com.example.tictactoexo.online.MatchmakingDecision.EnqueueSelf).slot.roomCode)
+
+        // Fresh other player -> pair immediately
+        val waitingOther = com.example.tictactoexo.online.MatchmakingSlot("AAAAA", "p1", now - 5_000L)
+        val pairDecision = com.example.tictactoexo.online.MatchmakingQueue.decide(
+            currentSlot = waitingOther,
+            localPlayerId = "p2",
+            myRoomCode = "BBBBB",
+            nowMs = now
+        )
+        assertTrue(pairDecision is com.example.tictactoexo.online.MatchmakingDecision.PairWith)
+        assertEquals("AAAAA", (pairDecision as com.example.tictactoexo.online.MatchmakingDecision.PairWith).targetRoomCode)
+
+        // Stale other player (>2 min) -> replace with self
+        val staleOther = com.example.tictactoexo.online.MatchmakingSlot(
+            "OLD01",
+            "p1",
+            now - com.example.tictactoexo.online.MatchmakingQueue.STALE_SLOT_TIMEOUT_MS - 1L
+        )
+        val staleDecision = com.example.tictactoexo.online.MatchmakingQueue.decide(
+            currentSlot = staleOther,
+            localPlayerId = "p2",
+            myRoomCode = "CCCCC",
+            nowMs = now
+        )
+        assertTrue(staleDecision is com.example.tictactoexo.online.MatchmakingDecision.EnqueueSelf)
+
+        // Own slot already waiting -> refresh with self rather than pairing with self
+        val ownSlot = com.example.tictactoexo.online.MatchmakingSlot("AAAAA", "p1", now - 2_000L)
+        val selfDecision = com.example.tictactoexo.online.MatchmakingQueue.decide(
+            currentSlot = ownSlot,
+            localPlayerId = "p1",
+            myRoomCode = "DDDDD",
+            nowMs = now
+        )
+        assertTrue(selfDecision is com.example.tictactoexo.online.MatchmakingDecision.EnqueueSelf)
+    }
 }

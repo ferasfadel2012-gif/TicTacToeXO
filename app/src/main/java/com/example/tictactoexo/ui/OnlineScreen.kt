@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -75,6 +76,7 @@ import com.example.tictactoexo.ui.theme.GameColors
 fun OnlineScreen(
     state: OnlineUiState,
     onJoinCodeChanged: (String) -> Unit,
+    onFindRandomMatch: () -> Unit,
     onCreateRoom: () -> Unit,
     onJoinRoom: () -> Unit,
     onCellClick: (Int) -> Unit,
@@ -90,10 +92,12 @@ fun OnlineScreen(
             is OnlinePhase.Lobby -> OnlineLobbyView(
                 state = state,
                 onJoinCodeChanged = onJoinCodeChanged,
+                onFindRandomMatch = onFindRandomMatch,
                 onCreateRoom = onCreateRoom,
                 onJoinRoom = onJoinRoom
             )
             is OnlinePhase.Connecting -> OnlineConnectingView()
+            is OnlinePhase.Searching -> OnlineSearchingView(onCancel = onLeaveRoom)
             is OnlinePhase.Waiting -> OnlineWaitingView(
                 roomCode = phase.roomCode,
                 onCancel = onLeaveRoom
@@ -104,6 +108,7 @@ fun OnlineScreen(
                 errorMessage = state.errorMessage,
                 onCellClick = onCellClick,
                 onRequestRematch = onRequestRematch,
+                onFindNewOpponent = onFindRandomMatch,
                 onLeaveRoom = onLeaveRoom
             )
         }
@@ -114,6 +119,7 @@ fun OnlineScreen(
 private fun OnlineLobbyView(
     state: OnlineUiState,
     onJoinCodeChanged: (String) -> Unit,
+    onFindRandomMatch: () -> Unit,
     onCreateRoom: () -> Unit,
     onJoinRoom: () -> Unit
 ) {
@@ -140,14 +146,14 @@ private fun OnlineLobbyView(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "Play With a Friend",
+            text = "Play Online",
             fontSize = 20.sp,
             fontWeight = FontWeight.ExtraBold,
             color = GameColors.Ink
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Create a private room code and share it, or enter your friend's code to join.",
+            text = "Match with a random player instantly, or create a private room code for a friend.",
             fontSize = 13.sp,
             color = GameColors.InkMuted,
             textAlign = TextAlign.Center,
@@ -155,6 +161,51 @@ private fun OnlineLobbyView(
         )
 
         Spacer(modifier = Modifier.height(20.dp))
+
+        Button(
+            onClick = onFindRandomMatch,
+            enabled = !state.isBusy,
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = GameColors.Ink,
+                contentColor = Color.White
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Shuffle,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Find Random Player",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            HorizontalDivider(modifier = Modifier.weight(1f), color = GameColors.GridLine.copy(alpha = 0.7f))
+            Text(
+                text = "PRIVATE ROOM",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = GameColors.InkMuted,
+                letterSpacing = 1.sp
+            )
+            HorizontalDivider(modifier = Modifier.weight(1f), color = GameColors.GridLine.copy(alpha = 0.7f))
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         Button(
             onClick = onCreateRoom,
@@ -166,7 +217,7 @@ private fun OnlineLobbyView(
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
+                .height(50.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.Add,
@@ -175,13 +226,13 @@ private fun OnlineLobbyView(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Create New Room",
-                fontSize = 16.sp,
+                text = "Create Private Room",
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -199,7 +250,7 @@ private fun OnlineLobbyView(
             HorizontalDivider(modifier = Modifier.weight(1f), color = GameColors.GridLine.copy(alpha = 0.7f))
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -309,6 +360,85 @@ private fun OnlineConnectingView() {
             fontWeight = FontWeight.SemiBold,
             color = GameColors.InkMuted
         )
+    }
+}
+
+@Composable
+private fun OnlineSearchingView(onCancel: () -> Unit) {
+    val cardShape = RoundedCornerShape(24.dp)
+    val infiniteTransition = rememberInfiniteTransition(label = "searching_pulse")
+    val pulseAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+        label = "search_dot_alpha"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 6.dp,
+                shape = cardShape,
+                ambientColor = GameColors.Ink.copy(alpha = 0.06f),
+                spotColor = GameColors.Ink.copy(alpha = 0.1f)
+            )
+            .clip(cardShape)
+            .background(GameColors.Surface)
+            .border(1.dp, GameColors.GridLine.copy(alpha = 0.7f), cardShape)
+            .padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        CircularProgressIndicator(
+            color = GameColors.Ink,
+            strokeWidth = 3.5.dp,
+            modifier = Modifier.size(44.dp)
+        )
+        Spacer(modifier = Modifier.height(18.dp))
+        Text(
+            text = "Finding a Random Player…",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = GameColors.Ink,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(GameColors.OTint)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .alpha(pulseAlpha)
+                    .clip(CircleShape)
+                    .background(GameColors.OAccent)
+            )
+            Text(
+                text = "You'll start as soon as someone joins",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = GameColors.Ink
+            )
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+        OutlinedButton(
+            onClick = onCancel,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+        ) {
+            Text(
+                text = "Cancel Search",
+                color = GameColors.InkMuted,
+                fontWeight = FontWeight.Medium
+            )
+        }
     }
 }
 
@@ -471,6 +601,7 @@ private fun OnlineActiveView(
     errorMessage: String?,
     onCellClick: (Int) -> Unit,
     onRequestRematch: () -> Unit,
+    onFindNewOpponent: () -> Unit,
     onLeaveRoom: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
@@ -493,7 +624,7 @@ private fun OnlineActiveView(
         }
     }
 
-    // Room badge bar
+    // Room / Match badge bar
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -504,25 +635,46 @@ private fun OnlineActiveView(
                 .clip(CircleShape)
                 .background(GameColors.Surface)
                 .border(1.dp, GameColors.GridLine.copy(alpha = 0.7f), CircleShape)
-                .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                .padding(
+                    start = 14.dp,
+                    end = if (room.isQuickMatch) 14.dp else 4.dp,
+                    top = if (room.isQuickMatch) 8.dp else 2.dp,
+                    bottom = if (room.isQuickMatch) 8.dp else 2.dp
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Room ${room.code}",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = GameColors.Ink
-            )
-            IconButton(
-                onClick = { clipboard.setText(AnnotatedString(room.code)) },
-                modifier = Modifier.size(30.dp)
-            ) {
+            if (room.isQuickMatch) {
                 Icon(
-                    imageVector = Icons.Rounded.ContentCopy,
-                    contentDescription = "Copy room code",
-                    tint = GameColors.InkMuted,
+                    imageVector = Icons.Rounded.Shuffle,
+                    contentDescription = null,
+                    tint = GameColors.OAccent,
                     modifier = Modifier.size(15.dp)
                 )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Random Match",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = GameColors.Ink
+                )
+            } else {
+                Text(
+                    text = "Room ${room.code}",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = GameColors.Ink
+                )
+                IconButton(
+                    onClick = { clipboard.setText(AnnotatedString(room.code)) },
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = "Copy room code",
+                        tint = GameColors.InkMuted,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             }
         }
 
@@ -591,7 +743,7 @@ private fun OnlineActiveView(
 
     Spacer(modifier = Modifier.height(18.dp))
 
-    if (room.status == RoomStatus.FINISHED) {
+    if (room.status == RoomStatus.FINISHED || (room.isQuickMatch && !opponentConnected)) {
         val localRequested = room.localRequestedRematch(localPlayerId)
         val opponentRequested = room.opponentRequestedRematch(localPlayerId)
         val buttonLabel = when {
@@ -601,31 +753,105 @@ private fun OnlineActiveView(
             else -> "Rematch"
         }
 
-        Button(
-            onClick = onRequestRematch,
-            enabled = opponentConnected && !localRequested,
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (opponentRequested) GameColors.WinGold else playerAccent,
-                contentColor = Color.White,
-                disabledContainerColor = GameColors.SurfaceMuted,
-                disabledContentColor = GameColors.InkMuted
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = buttonLabel,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+        if (opponentConnected && room.status == RoomStatus.FINISHED) {
+            Button(
+                onClick = onRequestRematch,
+                enabled = !localRequested,
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (opponentRequested) GameColors.WinGold else playerAccent,
+                    contentColor = Color.White,
+                    disabledContainerColor = GameColors.SurfaceMuted,
+                    disabledContentColor = GameColors.InkMuted
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = buttonLabel,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        } else if (!room.isQuickMatch) {
+            Button(
+                onClick = onRequestRematch,
+                enabled = false,
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    disabledContainerColor = GameColors.SurfaceMuted,
+                    disabledContentColor = GameColors.InkMuted
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+            ) {
+                Text(
+                    text = buttonLabel,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        if (room.isQuickMatch) {
+            if (opponentConnected && room.status == RoomStatus.FINISHED) {
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+            if (opponentConnected && room.status == RoomStatus.FINISHED) {
+                OutlinedButton(
+                    onClick = onFindNewOpponent,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shuffle,
+                        contentDescription = null,
+                        tint = GameColors.Ink,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "New Opponent",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = GameColors.Ink
+                    )
+                }
+            } else {
+                Button(
+                    onClick = onFindNewOpponent,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GameColors.Ink,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shuffle,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Find New Opponent",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     } else {
         Text(

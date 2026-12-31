@@ -20,8 +20,10 @@ import kotlin.coroutines.resumeWithException
 interface OnlineGameRepository {
     val isConfigured: Boolean
     suspend fun ensureSignedIn(): String
-    suspend fun createRoom(hostId: String): OnlineRoom
+    suspend fun createRoom(hostId: String, isQuickMatch: Boolean = false): OnlineRoom
     suspend fun joinRoom(code: String, guestId: String): OnlineRoom
+    suspend fun findRandomMatch(playerId: String): OnlineRoom
+    suspend fun cancelMatchmaking(roomCode: String, playerId: String)
     fun observeRoom(code: String): Flow<OnlineRoom?>
     suspend fun makeMove(code: String, playerId: String, index: Int)
     suspend fun requestRematch(code: String, playerId: String)
@@ -39,6 +41,9 @@ class FirebaseOnlineGameRepository(private val context: Context) : OnlineGameRep
     private val roomsRef
         get() = FirebaseDatabase.getInstance().getReference(ROOMS_NODE)
 
+    private val waitingRef
+        get() = FirebaseDatabase.getInstance().getReference(MATCHMAKING_NODE).child(WAITING_NODE)
+
     override suspend fun ensureSignedIn(): String {
         check(isConfigured) {
             "Firebase is not configured yet. Add google-services.json to enable online play."
@@ -50,7 +55,7 @@ class FirebaseOnlineGameRepository(private val context: Context) : OnlineGameRep
         return result.user?.uid ?: error("Anonymous sign-in succeeded without a user ID.")
     }
 
-    override suspend fun createRoom(hostId: String): OnlineRoom {
+    override suspend fun createRoom(hostId: String, isQuickMatch: Boolean): OnlineRoom {
         check(isConfigured) {
             "Firebase is not configured yet. Add google-services.json to enable online play."
         }
@@ -64,6 +69,7 @@ class FirebaseOnlineGameRepository(private val context: Context) : OnlineGameRep
                 hostConnected = true,
                 guestConnected = false,
                 status = RoomStatus.WAITING,
+                isQuickMatch = isQuickMatch,
                 updatedAt = System.currentTimeMillis()
             )
 
@@ -131,6 +137,116 @@ class FirebaseOnlineGameRepository(private val context: Context) : OnlineGameRep
         roomsRef.child(normalized).child(presenceField).onDisconnect().setValue(false)
         return joined
     }
+
+    override suspend fun findRandomMatch(playerId: String): OnlineRoom {
+        check(isConfigured) {
+            "Firebase is not configured yet. Add google-services.json to enable online play."
+        }
+
+        // Retry up to 3 times if a paired host cancelled milliseconds earlier
+        repeat(3) {
+            val myRoom = createRoom(hostId = playerId, isQuickMatch = true)
+            val decision = runMatchmakingTransaction(playerId, myRoom.code)
+
+            when (decision) {
+                is MatchmakingDecision.EnqueueSelf -> {
+                    waitingRef.onDisconnect().removeValue()
+                    return myRoom
+                }
+                is MatchmakingDecision.PairWith -> {
+                    // Clean up the unused temporary room we pre-created before pairing
+                    runCatching {
+                        roomsRef.child(myRoom.code).child("hostConnected").onDisconnect().cancel().await()
+                        roomsRef.child(myRoom.code).removeValue().await()
+                    }
+                    val joined = runCatching { joinRoom(decision.targetRoomCode, playerId) }.getOrNull()
+                    if (joined != null) {
+                        return joined
+                    }
+                }
+            }
+        }
+        error("Could not find an opponent right now. Please try again.")
+    }
+
+    override suspend fun cancelMatchmaking(roomCode: String, playerId: String) {
+        if (!isConfigured) return
+        runCatching {
+            waitingRef.onDisconnect().cancel().await()
+            clearWaitingSlotIfOwnedBy(playerId)
+        }
+        leaveRoom(roomCode, playerId, isHost = true)
+    }
+
+    private suspend fun runMatchmakingTransaction(
+        playerId: String,
+        myRoomCode: String
+    ): MatchmakingDecision = suspendCancellableCoroutine { continuation ->
+        var decided: MatchmakingDecision? = null
+        waitingRef.runTransaction(object : Transaction.Handler {
+            override fun doTransaction(currentData: MutableData): Transaction.Result {
+                // Reset on every retry attempt to avoid stale decisions
+                decided = null
+                val raw = currentData.value as? Map<*, *>
+                val slot = MatchmakingSlot.fromMap(raw)
+                val decision = MatchmakingQueue.decide(
+                    currentSlot = slot,
+                    localPlayerId = playerId,
+                    myRoomCode = myRoomCode,
+                    nowMs = System.currentTimeMillis()
+                )
+                decided = decision
+                currentData.value = when (decision) {
+                    is MatchmakingDecision.EnqueueSelf -> decision.slot.toMap()
+                    is MatchmakingDecision.PairWith -> null
+                }
+                return Transaction.success(currentData)
+            }
+
+            override fun onComplete(
+                error: DatabaseError?,
+                committed: Boolean,
+                currentData: DataSnapshot?
+            ) {
+                if (!continuation.isActive) return
+                when {
+                    error != null -> {
+                        val message = if (error.code == DatabaseError.PERMISSION_DENIED) {
+                            "Update Firebase Realtime Database rules to add matchmaking/waiting (see README.md)."
+                        } else {
+                            error.message
+                        }
+                        continuation.resumeWithException(IllegalStateException(message, error.toException()))
+                    }
+                    !committed || decided == null -> continuation.resumeWithException(
+                        IllegalStateException("Matchmaking queue busy. Please try again.")
+                    )
+                    else -> continuation.resume(decided!!)
+                }
+            }
+        })
+    }
+
+    private suspend fun clearWaitingSlotIfOwnedBy(playerId: String) =
+        suspendCancellableCoroutine { continuation ->
+            waitingRef.runTransaction(object : Transaction.Handler {
+                override fun doTransaction(currentData: MutableData): Transaction.Result {
+                    val slot = MatchmakingSlot.fromMap(currentData.value as? Map<*, *>)
+                    if (slot?.hostId == playerId) {
+                        currentData.value = null
+                    }
+                    return Transaction.success(currentData)
+                }
+
+                override fun onComplete(
+                    error: DatabaseError?,
+                    committed: Boolean,
+                    currentData: DataSnapshot?
+                ) {
+                    if (continuation.isActive) continuation.resume(Unit)
+                }
+            })
+        }
 
     override fun observeRoom(code: String): Flow<OnlineRoom?> = callbackFlow {
         val ref = roomsRef.child(code)
@@ -223,5 +339,7 @@ class FirebaseOnlineGameRepository(private val context: Context) : OnlineGameRep
 
     companion object {
         private const val ROOMS_NODE = "rooms"
+        private const val MATCHMAKING_NODE = "matchmaking"
+        private const val WAITING_NODE = "waiting"
     }
 }

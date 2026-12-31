@@ -7,6 +7,12 @@
         ".read": "auth != null",
         ".write": "auth != null && ((!data.exists() && newData.child('hostId').val() === auth.uid) || (data.child('status').val() === 'WAITING' && (!data.child('guestId').exists() || data.child('guestId').val() === '') && newData.child('guestId').val() === auth.uid) || (data.child('hostId').val() === auth.uid) || (data.child('guestId').val() === auth.uid))"
       }
+    },
+    "matchmaking": {
+      "waiting": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
     }
   }
 }

@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
                             GameMode.ONLINE -> OnlineScreen(
                                 state = onlineState,
                                 onJoinCodeChanged = onlineViewModel::onJoinCodeChanged,
+                                onFindRandomMatch = onlineViewModel::findRandomMatch,
                                 onCreateRoom = onlineViewModel::createRoom,
                                 onJoinRoom = onlineViewModel::joinRoom,
                                 onCellClick = onlineViewModel::onCellTap,

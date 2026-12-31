@@ -7,8 +7,9 @@ A classic **Tic-Tac-Toe (X · O)** Android app built with **Kotlin** and **Jetpa
   - **Easy** — casual, beginner-friendly moves
   - **Medium** — always takes wins/blocks with mixed strategy
   - **Hard** — unbeatable alpha-beta Minimax AI (verified with exhaustive unit tests)
-- **2-Player Online** (private room codes):
-  - Create a 5-character room code and **Copy** or **Share** it with a friend
+- **2-Player Online** (Quick Match + Private Rooms):
+  - **Find Random Player** — instant random matchmaking with atomic queue pairing and one-tap **New Opponent**
+  - **Private rooms** — create a 5-character room code and **Copy** or **Share** it with a friend
   - Real-time move syncing using atomic Firebase Realtime Database transactions
   - Presence / disconnect detection (`onDisconnect`)
   - Fair **Rematch** handshake that alternates who goes first each round

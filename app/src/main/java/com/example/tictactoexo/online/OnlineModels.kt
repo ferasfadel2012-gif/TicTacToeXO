@@ -35,6 +35,7 @@ data class OnlineRoom(
     val lastMoveIndex: Int? = null,
     val rematchHost: Boolean = false,
     val rematchGuest: Boolean = false,
+    val isQuickMatch: Boolean = false,
     val updatedAt: Long = 0L
 ) {
     fun symbolFor(playerId: String): Player? = when (playerId) {
@@ -58,6 +59,7 @@ data class OnlineRoom(
 sealed interface OnlinePhase {
     data object Lobby : OnlinePhase
     data object Connecting : OnlinePhase
+    data class Searching(val roomCode: String) : OnlinePhase
     data class Waiting(val roomCode: String) : OnlinePhase
     data class Active(val room: OnlineRoom) : OnlinePhase
 }
