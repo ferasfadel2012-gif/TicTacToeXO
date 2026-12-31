@@ -25,10 +25,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
@@ -240,7 +240,7 @@ private fun OnlineLobbyView(
                 modifier = Modifier.height(54.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Login,
+                    imageVector = Icons.AutoMirrored.Rounded.Login,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
