@@ -70,49 +70,28 @@ fun GameScreen(
     onNewRound: () -> Unit,
     onSelectDifficulty: (Difficulty) -> Unit,
     onSelectSymbol: (Player) -> Unit,
-    onToggleSound: () -> Unit,
-    onResetScores: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val playerAccent = if (state.playerSymbol == Player.X) GameColors.XAccent else GameColors.OAccent
     val aiAccent = if (state.aiSymbol == Player.X) GameColors.XAccent else GameColors.OAccent
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(GameColors.Background)
-            .safeDrawingPadding(),
-        contentAlignment = Alignment.TopCenter
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 460.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // Top Header
-            TopBar(
-                soundEnabled = state.soundEnabled,
-                onToggleSound = onToggleSound,
-                onResetScores = onResetScores
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Scoreboard Cards
-            ScoreboardRow(
-                playerSymbol = state.playerSymbol,
-                aiSymbol = state.aiSymbol,
-                playerWins = state.scoreboard.playerWins,
-                draws = state.scoreboard.draws,
-                aiWins = state.scoreboard.aiWins,
-                isPlayerActive = state.status is GameStatus.PlayerTurn,
-                isAiActive = state.status is GameStatus.AiTurn,
-                playerAccent = playerAccent,
-                aiAccent = aiAccent
-            )
+        // Scoreboard Cards
+        ScoreboardRow(
+            playerSymbol = state.playerSymbol,
+            opponentSymbol = state.aiSymbol,
+            opponentLabel = "AI",
+            playerWins = state.scoreboard.playerWins,
+            draws = state.scoreboard.draws,
+            opponentWins = state.scoreboard.aiWins,
+            isPlayerActive = state.status is GameStatus.PlayerTurn,
+            isOpponentActive = state.status is GameStatus.AiTurn,
+            playerAccent = playerAccent,
+            opponentAccent = aiAccent
+        )
 
             Spacer(modifier = Modifier.height(18.dp))
 
@@ -178,14 +157,14 @@ fun GameScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-        }
+        Spacer(modifier = Modifier.height(10.dp))
     }
 }
 
 @Composable
-private fun TopBar(
+internal fun TopBar(
     soundEnabled: Boolean,
+    showResetButton: Boolean,
     onToggleSound: () -> Unit,
     onResetScores: () -> Unit
 ) {
@@ -234,19 +213,56 @@ private fun TopBar(
                 )
             }
 
-            IconButton(
-                onClick = onResetScores,
+            if (showResetButton) {
+                IconButton(
+                    onClick = onResetScores,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(GameColors.Surface)
+                        .border(1.dp, GameColors.GridLine.copy(alpha = 0.7f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.RestartAlt,
+                        contentDescription = "Reset scoreboard",
+                        tint = GameColors.Ink,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ModeSelector(
+    selected: com.example.tictactoexo.online.GameMode,
+    onSelect: (com.example.tictactoexo.online.GameMode) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(GameColors.SurfaceMuted)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        com.example.tictactoexo.online.GameMode.entries.forEach { mode ->
+            val isSelected = mode == selected
+            Box(
                 modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(GameColors.Surface)
-                    .border(1.dp, GameColors.GridLine.copy(alpha = 0.7f), CircleShape)
+                    .weight(1f)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(if (isSelected) GameColors.Surface else Color.Transparent)
+                    .clickable { onSelect(mode) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.RestartAlt,
-                    contentDescription = "Reset scoreboard",
-                    tint = GameColors.Ink,
-                    modifier = Modifier.size(20.dp)
+                Text(
+                    text = mode.label,
+                    fontSize = 14.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) GameColors.Ink else GameColors.InkMuted
                 )
             }
         }
@@ -254,16 +270,17 @@ private fun TopBar(
 }
 
 @Composable
-private fun ScoreboardRow(
+internal fun ScoreboardRow(
     playerSymbol: Player,
-    aiSymbol: Player,
+    opponentSymbol: Player,
+    opponentLabel: String,
     playerWins: Int,
     draws: Int,
-    aiWins: Int,
+    opponentWins: Int,
     isPlayerActive: Boolean,
-    isAiActive: Boolean,
+    isOpponentActive: Boolean,
     playerAccent: Color,
-    aiAccent: Color
+    opponentAccent: Color
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -284,10 +301,10 @@ private fun ScoreboardRow(
             modifier = Modifier.weight(1f)
         )
         ScoreCard(
-            label = "AI (${aiSymbol.label})",
-            score = aiWins,
-            accent = aiAccent,
-            isActive = isAiActive,
+            label = "$opponentLabel (${opponentSymbol.label})",
+            score = opponentWins,
+            accent = opponentAccent,
+            isActive = isOpponentActive,
             modifier = Modifier.weight(1f)
         )
     }
