@@ -13,7 +13,7 @@ A classic single-player **Tic-Tac-Toe (X · O)** Android app built with **Kotlin
 - **Synthesized sound effects & haptics** — lightweight `AudioTrack` PCM chimes with a mute toggle (no external audio assets required)
 
 ## Install on Your Android Phone
-1. Open the **Releases** tab on this repository and download `app-debug.apk`.
+1. Tap to download [`releases/app-debug.apk`](https://github.com/ferasfadel2012-gif/TicTacToeXO/raw/main/releases/app-debug.apk) directly on your Android phone.
 2. Open the downloaded file in your phone's **Files / Downloads** app.
 3. If prompted, allow **Install unknown apps** for your browser or file manager.
 4. Launch **Tic Tac Toe** from your app drawer.
